@@ -208,6 +208,7 @@ Branch + ahead/behind, commit sparkline, CI status pill, CODEOWNERS owner pill, 
 | `gitsight.statusBar.enabled` | `true` | Status bar branch info |
 | `gitsight.graph.maxCommits` | `1000` | Max commits in graph |
 | `gitsight.graph.showAllBranches` | `true` | Include all branches in graph |
+| `gitsight.graph.density` | `comfortable` | Graph row height: `comfortable` / `compact` |
 | `gitsight.graph.theme` | `default` | Graph palette: `default` / `catppuccin` / `tokyo-night` / `dracula` / `nord` / `gruvbox` / `solarized` / `monochrome` |
 | `gitsight.sparkline.days` | `14` | Commit sparkline window (1-90 days) |
 | `gitsight.sparkline.author` | `all` | `all` contributors or `me` only |
@@ -233,8 +234,8 @@ npm run compile
 ## Package & Install
 
 ```bash
-npm run package         # outputs gitsight-1.15.0.vsix
-code --install-extension gitsight-1.15.0.vsix
+npm run package         # builds the web app too; outputs gitsight-1.16.0.vsix
+code --install-extension gitsight-1.16.0.vsix
 ```
 
 ## Why?

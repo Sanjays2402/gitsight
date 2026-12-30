@@ -4,6 +4,7 @@ import * as fs from 'fs/promises';
 import { Git, Commit } from '../git/git';
 import { timeAgo, colorForAuthor } from '../git/format';
 import { activePalette } from '../views/graphThemes';
+import { coerceDensity, densityRowHeight, toggleDensity, type GraphDensity } from '../shared/graphDensity';
 import { assignLanes, buildLaneSvg, classifyRef, refLabel } from '../shared/graphCore';
 import { buildStandaloneSvg, buildExportFilename, buildSvgDataUrl, parsePngDataUrl, buildPrintHtml, classifyPdfExport, estimateSvgBytes, ExportRow } from '../git/commitGraphExport';
 
@@ -11,6 +12,8 @@ export class CommitGraphPanel {
   private static current?: CommitGraphPanel;
   private panel: vscode.WebviewPanel;
   private disposables: vscode.Disposable[] = [];
+  /** The active search, so a settings change re-renders the same view. */
+  private search?: string;
   /** Cache of the last-rendered rows so the export command can build
    *  the same SVG fragment the webview is showing. */
   private lastRender?: {
@@ -38,6 +41,9 @@ export class CommitGraphPanel {
   private constructor(panel: vscode.WebviewPanel, private git: Git) {
     this.panel = panel;
     panel.onDidDispose(() => this.dispose(), null, this.disposables);
+    vscode.workspace.onDidChangeConfiguration(e => {
+      if (e.affectsConfiguration('gitsight.graph')) void this.refresh(this.git, this.search);
+    }, null, this.disposables);
     panel.webview.onDidReceiveMessage(async msg => {
       if (msg.type === 'showCommit') {
         try {
@@ -54,6 +60,10 @@ export class CommitGraphPanel {
         await this.refresh(git);
       } else if (msg.type === 'search') {
         await this.refresh(git, msg.q);
+      } else if (msg.type === 'toggleDensity') {
+        // The configuration listener above re-renders once this lands.
+        const cfg = vscode.workspace.getConfiguration('gitsight.graph');
+        await cfg.update('density', toggleDensity(coerceDensity(cfg.get('density'))), vscode.ConfigurationTarget.Global);
       } else if (msg.type === 'exportSvg') {
         await this.exportSvg(git);
       } else if (msg.type === 'exportPng') {
@@ -70,12 +80,14 @@ export class CommitGraphPanel {
   }
 
   async refresh(git: Git, search?: string) {
+    this.git = git;
+    this.search = search;
     const cfg = vscode.workspace.getConfiguration('gitsight.graph');
     const max = cfg.get<number>('maxCommits') ?? 1000;
     const all = cfg.get<boolean>('showAllBranches') ?? true;
     try {
       const commits = await git.log({ max, all, grep: search });
-      const rendered = renderGraph(commits, search ?? '');
+      const rendered = renderGraph(commits, search ?? '', coerceDensity(cfg.get('density')));
       this.lastRender = rendered.exportData;
       this.panel.webview.html = rendered.html;
     } catch (e: any) {
@@ -266,11 +278,11 @@ interface RenderResult {
   };
 }
 
-function renderGraph(commits: Commit[], search: string): RenderResult {
+function renderGraph(commits: Commit[], search: string, density: GraphDensity): RenderResult {
   const palette = activePalette();
   const rows = assignLanes(commits, palette);
 
-  const rowH = 28, colW = 16;
+  const rowH = densityRowHeight(density, 'vscode'), colW = 16;
   // Shared lane geometry — identical output to the old inline renderer, but
   // now the standalone web app draws from the exact same function.
   const lane = buildLaneSvg(rows, {
@@ -287,7 +299,7 @@ function renderGraph(commits: Commit[], search: string): RenderResult {
       return `<span class="ref ${cls}">${escape(refLabel(ref))}</span>`;
     }).join('');
     return `
-    <div class="row" data-sha="${r.commit.sha}" style="height:${28}px">
+    <div class="row" data-sha="${r.commit.sha}" style="height:${rowH}px">
       <span class="refs">${refsHtml}</span>
       <span class="subject">${escape(r.commit.subject)}</span>
       <span class="meta">
@@ -310,7 +322,8 @@ function renderGraph(commits: Commit[], search: string): RenderResult {
   .wrap { display: flex; }
   .graph { width: ${graphW}px; min-width: ${graphW}px; background: var(--vscode-editorWidget-background); }
   .list { flex: 1; overflow-x: hidden; }
-  .row { display: flex; align-items: center; padding: 0 12px; gap: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; border-bottom: 1px solid transparent; }
+  /* border-box: the 1px border must not push rows out of step with the lanes. */
+  .row { box-sizing: border-box; display: flex; align-items: center; padding: 0 12px; gap: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; border-bottom: 1px solid transparent; }
   .row:hover { background: var(--vscode-list-hoverBackground); }
   .row.active { background: var(--vscode-list-activeSelectionBackground); }
   .subject { flex: 1; overflow: hidden; text-overflow: ellipsis; }
@@ -328,6 +341,7 @@ function renderGraph(commits: Commit[], search: string): RenderResult {
 <div class="toolbar">
   <input id="search" placeholder="Search commits by message…" value="${escape(search)}"/>
   <button id="refresh">Refresh</button>
+  <button id="density" title="Switch to ${toggleDensity(density)} rows" aria-pressed="${density === 'compact'}">${density === 'compact' ? 'Comfortable' : 'Compact'}</button>
   <button id="export" title="Export the current graph view as a standalone SVG">Export SVG</button>
   <button id="exportPng" title="Export the current graph view as a PNG (rasterised in the webview)">Export PNG</button>
   <button id="exportPdf" title="Export the current graph view as a PDF (via system print dialog)">Export PDF</button>
@@ -358,6 +372,17 @@ function renderGraph(commits: Commit[], search: string): RenderResult {
   input.addEventListener('input', () => {
     clearTimeout(t);
     t = setTimeout(() => vscode.postMessage({ type: 'search', q: input.value }), 300);
+  });
+  // Re-rendering replaces the document, so carry the top row across a density
+  // change and scroll back to it at the new row height.
+  const saved = vscode.getState();
+  if (saved && saved.topRow) {
+    window.scrollTo(0, saved.topRow * ${rowH});
+    vscode.setState(undefined);
+  }
+  document.getElementById('density').addEventListener('click', () => {
+    vscode.setState({ topRow: window.scrollY / ${rowH} });
+    vscode.postMessage({ type: 'toggleDensity' });
   });
   document.getElementById('refresh').addEventListener('click', () => vscode.postMessage({ type: 'refresh' }));
   document.getElementById('export').addEventListener('click', () => vscode.postMessage({ type: 'exportSvg' }));

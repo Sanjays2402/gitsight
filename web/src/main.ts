@@ -68,6 +68,7 @@ import { createRepoPicker } from './repoPicker';
 import { createRefRail, activeRefFromFilter } from './refRailView';
 import { openRefDetail } from './refDetailPopover';
 import { aheadBehind, indexNodes, railSortPaletteItems } from './refInsight';
+import { toggleDensity, rescaleScroll } from '@shared/graphDensity';
 import type { RailRef } from '@shared/refRail';
 import { CommitDetailPanel } from './detailPanel';
 import { DayPanel } from './dayPanel';
@@ -462,6 +463,15 @@ function buildPaletteItems(): PaletteItem[] {
   // the rail header. Mirrors the W82 blame / W87 compare sources; the item flips
   // the current sort state (sort-by-divergence when off, alphabetical when on).
   if (state.view === 'graph') {
+    // Row density (W71), mirroring the toolbar button + the `d` key.
+    items.push({
+      id: 'action:density',
+      kind: 'action',
+      label: `Switch to ${toggleDensity(theme.density)} rows`,
+      hint: 'Graph',
+      value: 'action:density',
+      weight: 2,
+    });
     for (const item of railSortPaletteItems(state.railSortByDivergence)) {
       items.push({
         id: `railsort:${item.action}`,
@@ -714,6 +724,8 @@ function runPaletteItem(item: PaletteItem): void {
     else if (id === 'theme') {
       theme.toggleChrome();
       rebuildChrome();
+    } else if (id === 'density') {
+      switchDensity();
     } else if (id === 'export') {
       if (state.view !== 'graph') switchView('graph');
       exportSvg();
@@ -1189,6 +1201,13 @@ function buildToolbar(): HTMLElement {
   help.innerHTML = icons.help;
   help.addEventListener('click', () => toggleSearchHelp(help));
 
+  // Row density toggle (W71).
+  const densityBtn = el('button', 'btn icon-only');
+  densityBtn.id = 'density-toggle';
+  densityBtn.innerHTML = icons.density;
+  densityBtn.addEventListener('click', () => switchDensity());
+  reflectDensity(densityBtn);
+
   // Export the current graph view as a standalone SVG (W15).
   const exportBtn = el('button', 'btn icon-only');
   exportBtn.title = 'Export graph as SVG';
@@ -1201,8 +1220,35 @@ function buildToolbar(): HTMLElement {
   refresh.innerHTML = icons.refresh;
   refresh.addEventListener('click', () => void boot());
 
-  bar.append(railToggle, search, help, exportBtn, refresh);
+  bar.append(railToggle, search, help, densityBtn, exportBtn, refresh);
   return bar;
+}
+
+/** Sync the density button's pressed state + label (W71). */
+function reflectDensity(btn: HTMLElement): void {
+  const compact = theme.density === 'compact';
+  btn.classList.toggle('on', compact);
+  btn.setAttribute('aria-pressed', String(compact));
+  btn.setAttribute('aria-label', 'Compact rows');
+  btn.title = `Switch to ${toggleDensity(theme.density)} rows (d)`;
+}
+
+/**
+ * Flip the graph's row density (W71), keeping the reader's place: the commit
+ * at the top of the viewport stays there, and the selection survives.
+ */
+function switchDensity(): void {
+  const surface = document.getElementById('surface');
+  const scrollTop = surface?.scrollTop ?? 0;
+  const before = graphController?.rowHeight ?? 0;
+  const selected = graphController?.selectedSha() ?? null;
+  theme.toggleDensity();
+  const btn = document.getElementById('density-toggle');
+  if (btn) reflectDensity(btn);
+  renderView();
+  if (!surface || !graphController) return;
+  surface.scrollTop = rescaleScroll(scrollTop, before, graphController.rowHeight);
+  if (selected) graphController.restoreSelection(selected);
 }
 
 /** Toggle the ref rail (or its drawer, on narrow viewports). */
@@ -1223,6 +1269,7 @@ function exportSvg(): void {
   const colours = exportColours();
   const name = downloadGraphSvg(state.snapshot, {
     theme: theme.palette,
+    density: theme.density,
     filter: state.filter,
     colours,
   });
@@ -1430,6 +1477,7 @@ function renderGraphView(): void {
   graphController?.dispose();
   const result = renderGraph(state.snapshot, {
     theme: theme.palette,
+    density: theme.density,
     filter: state.filter,
     shaFilter: state.graphShaFilter,
     scrollContainer: surface,
@@ -2661,6 +2709,9 @@ function installKeyboard(): void {
     } else if (e.key === 'k' || e.key === 'ArrowUp') {
       e.preventDefault();
       moveSelection(-1);
+    } else if (e.key === 'd' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      switchDensity();
     } else if (e.key === 'Enter') {
       graphController?.activateSelected();
     } else if (e.key === 'Escape' && detailPanel.isOpen()) {

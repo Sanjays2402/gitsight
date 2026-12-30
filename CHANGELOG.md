@@ -1,7 +1,17 @@
 # Changelog
 
 ## Unreleased
+### Added
+- **Graph density**: switch the commit graph between comfortable and compact rows. In VS Code use the graph toolbar or `gitsight.graph.density`; in the web app use the toolbar, `d`, or the command palette. Your scroll position is kept.
+
+### Security
+- **Web companion**: refuse requests from other origins and non-loopback hosts. It previously sent `Access-Control-Allow-Origin: *`, so any website open in your browser could read the served repository, and could apply or drop stashes when `gitsight.web.allowMutations` was on.
+
 ### Fixed
+- **Web companion**: the app opened to a blank page because the build only resolved its assets under `/gitsight/`. The packaged extension also left out files the companion needs, and could start VS Code instead of Node.
+- **Commit graph**: rows no longer drift away from their graph nodes further down the history (web app and VS Code).
+- **Web app**: palette and repo menus now close; `j` / `k` keep the selection in view in short histories.
+- **Windows**: repositories under `gitsight.web.root` can be opened, and ignored-file paths use `/`.
 - **Forgotten-file nudge + stash naming**: unquote git's C-style quoted paths (`"docs/my notes.md"`, octal escapes like `"\303\244pfel.txt"`). Paths with spaces or unicode no longer slip out of the forgotten-file diagnostic or get quoted names in stash suggestions.
 
 ## 1.16.0 — 2026-05-24

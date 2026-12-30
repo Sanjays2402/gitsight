@@ -67,6 +67,7 @@ export function buildShortcutCatalog(isMac: boolean): ShortcutGroup[] {
         { keys: ['\u2191'], description: 'Select the previous commit', views: ['graph'] },
         { keys: ['Enter'], description: 'Open the selected commit detail', views: ['graph'] },
         { keys: ['/'], description: 'Focus the search box', views: ['graph'] },
+        { keys: ['d'], description: 'Toggle comfortable / compact rows', views: ['graph'] },
       ],
     },
     {

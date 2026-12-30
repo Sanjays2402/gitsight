@@ -34,15 +34,17 @@ import {
   VIRTUAL_THRESHOLD,
   type WindowRange,
 } from './virtual';
+import { densityRowHeight, DEFAULT_DENSITY, type GraphDensity } from '@shared/graphDensity';
 import { GraphMinimap } from './minimapView';
 import { MINIMAP_THRESHOLD } from './minimap';
 
-const ROW_H = 30;
 const COL_W = 16;
 
 export interface GraphRenderOptions {
   /** Theme key for the lane palette (see @shared/graphPalette). */
   theme?: string;
+  /** Row density (W71); sets the height of every row + lane segment. */
+  density?: GraphDensity;
   /** Case-insensitive substring filter on commit subject/author/sha. */
   filter?: string;
   /**
@@ -98,6 +100,7 @@ export function renderGraph(
   opts: GraphRenderOptions = {},
 ): GraphRenderResult {
   const palette = paletteFor(opts.theme);
+  const rowHeight = densityRowHeight(opts.density ?? DEFAULT_DENSITY, 'web');
   // Parse the query once for the whole list (not per-commit).
   const query = parseQuery(opts.filter ?? '');
   // W69: an optional sha set restricts the graph to specific commits (e.g. the
@@ -121,19 +124,21 @@ export function renderGraph(
   // Shared lane layout — the SAME function the VS Code webview calls.
   const rows = assignLanes(filtered, palette);
   const lane = buildLaneSvg(rows, {
-    rowHeight: ROW_H,
+    rowHeight,
     colWidth: COL_W,
     // In the browser the node stroke is the surface background token.
     nodeStroke: 'var(--bg-elev)',
   });
 
   const wrap = el('div', 'graph-wrap');
+  // The rows read their height from here so CSS can't disagree with the lanes.
+  wrap.style.setProperty('--row-h', `${rowHeight}px`);
 
   // Graph (SVG) column — rendered whole; it's static markup.
   const graphCol = el('div', 'graph-col');
   graphCol.style.width = `${lane.graphWidth}px`;
   graphCol.innerHTML =
-    `<svg width="${lane.graphWidth}" height="${rows.length * ROW_H}" ` +
+    `<svg width="${lane.graphWidth}" height="${rows.length * rowHeight}" ` +
     `xmlns="http://www.w3.org/2000/svg" role="img" ` +
     `aria-label="commit graph lanes">${lane.rowsSvg}</svg>`;
 
@@ -148,6 +153,7 @@ export function renderGraph(
   const controller = new GraphController({
     rows,
     rowsCol,
+    rowHeight,
     opts,
     scrollContainer: opts.scrollContainer,
   });
@@ -166,7 +172,7 @@ export function renderGraph(
         shortSha: r.commit.shortSha,
       })),
       scrollContainer: opts.scrollContainer,
-      contentHeight: rows.length * ROW_H,
+      contentHeight: rows.length * rowHeight,
       maxLanes,
       onJump: idx => controller.jumpTo(idx),
     });
@@ -180,6 +186,7 @@ export function renderGraph(
 interface GraphControllerArgs {
   rows: LaneRow<GraphSnapshotCommit>[];
   rowsCol: HTMLElement;
+  rowHeight: number;
   opts: GraphRenderOptions;
   scrollContainer?: HTMLElement;
 }
@@ -195,6 +202,8 @@ export class GraphController {
   private opts: GraphRenderOptions;
   private scrollContainer: HTMLElement | null;
   private readonly virtual: boolean;
+  /** Height of one row in px, fixed for this controller's lifetime. */
+  readonly rowHeight: number;
   private selected = -1;
   private win: WindowRange = { start: 0, end: 0, offsetTop: 0, totalHeight: 0 };
   private onScroll: (() => void) | null = null;
@@ -204,12 +213,13 @@ export class GraphController {
     this.rows = args.rows;
     this.rowsCol = args.rowsCol;
     this.opts = args.opts;
+    this.rowHeight = args.rowHeight;
     this.scrollContainer = args.scrollContainer ?? null;
     this.virtual = !!this.scrollContainer && this.rows.length >= VIRTUAL_THRESHOLD;
 
     if (this.virtual) {
       this.rowsCol.classList.add('virtual');
-      this.rowsCol.style.height = `${this.rows.length * ROW_H}px`;
+      this.rowsCol.style.height = `${this.rows.length * this.rowHeight}px`;
       this.renderWindow(true);
       this.onScroll = () => this.handleScroll();
       this.scrollContainer!.addEventListener('scroll', this.onScroll, { passive: true });
@@ -259,6 +269,12 @@ export class GraphController {
     return true;
   }
 
+  /** Re-mark a row selected after a re-render, without scrolling to it. */
+  restoreSelection(sha: string): void {
+    const idx = this.rows.findIndex(r => r.commit.sha === sha);
+    if (idx >= 0) this.select(idx, false);
+  }
+
   /**
    * Jump to a row by index (W49 minimap click): reveal + select it and fire
    * onSelect so the host opens its detail. Clamped to the valid range.
@@ -279,14 +295,12 @@ export class GraphController {
   /** Mark a row selected, optionally scrolling it into view + remounting. */
   private select(index: number, scroll: boolean): void {
     this.selected = index;
-    if (this.virtual && this.scrollContainer) {
-      if (scroll) {
-        const sc = this.scrollContainer;
-        sc.scrollTop = scrollToReveal(index, sc.scrollTop, sc.clientHeight, ROW_H, this.rows.length);
-      }
-      // Ensure the row is mounted before we try to mark it active.
-      this.renderWindow(false);
+    if (scroll && this.scrollContainer) {
+      const sc = this.scrollContainer;
+      sc.scrollTop = scrollToReveal(index, sc.scrollTop, sc.clientHeight, this.rowHeight, this.rows.length);
     }
+    // Ensure the row is mounted before we try to mark it active.
+    if (this.virtual) this.renderWindow(false);
     this.markActive();
   }
 
@@ -301,7 +315,7 @@ export class GraphController {
     const next = computeWindow({
       scrollTop: sc.scrollTop,
       viewportHeight: sc.clientHeight,
-      rowHeight: ROW_H,
+      rowHeight: this.rowHeight,
       total: this.rows.length,
     });
     if (!force && !windowChanged(this.win, next)) {
@@ -346,7 +360,7 @@ export class GraphController {
     row.dataset.index = String(i);
     row.setAttribute('role', 'option');
     row.tabIndex = -1;
-    if (positioned) row.style.top = `${i * ROW_H}px`;
+    if (positioned) row.style.top = `${i * this.rowHeight}px`;
 
     const refsHtml = c.refs
       .map(ref => `<span class="ref ${classifyRef(ref)}">${escapeHtml(refLabel(ref))}</span>`)

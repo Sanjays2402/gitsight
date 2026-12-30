@@ -22,10 +22,10 @@ import {
   type BuiltSvg,
 } from '@shared/graphExport';
 import { parseQuery, commitMatchesQuery } from '@shared/commitQuery';
+import { densityRowHeight, DEFAULT_DENSITY, type GraphDensity } from '@shared/graphDensity';
 import type { GraphSnapshot, GraphSnapshotCommit } from '@shared/graphSnapshot';
 import { timeAgo } from './format';
 
-const ROW_H = 30;
 const COL_W = 16;
 
 export interface ExportThemeColours {
@@ -36,6 +36,8 @@ export interface ExportThemeColours {
 
 export interface BuildExportOptions {
   theme?: string;
+  /** Row density, so the export matches the screen (W71). */
+  density?: GraphDensity;
   filter?: string;
   title?: string;
   colours?: ExportThemeColours;
@@ -55,6 +57,7 @@ export interface GraphExport extends BuiltSvg {
  */
 export function buildGraphExport(snapshot: GraphSnapshot, opts: BuildExportOptions = {}): GraphExport {
   const palette = paletteFor(opts.theme);
+  const rowHeight = densityRowHeight(opts.density ?? DEFAULT_DENSITY, 'web');
   const query = parseQuery(opts.filter ?? '');
   const commits =
     query.terms.length === 0
@@ -62,7 +65,7 @@ export function buildGraphExport(snapshot: GraphSnapshot, opts: BuildExportOptio
       : snapshot.commits.filter((c: GraphSnapshotCommit) => commitMatchesQuery(c, query));
 
   const rows = assignLanes(commits, palette);
-  const lane = buildLaneSvg(rows, { rowHeight: ROW_H, colWidth: COL_W, nodeStroke: '#0d1117' });
+  const lane = buildLaneSvg(rows, { rowHeight, colWidth: COL_W, nodeStroke: '#0d1117' });
   const now = opts.now ?? new Date();
 
   const exportRows: ExportRow[] = rows.map((r, i) => {
@@ -72,14 +75,14 @@ export function buildGraphExport(snapshot: GraphSnapshot, opts: BuildExportOptio
       subject: c.subject,
       author: c.author,
       relativeDate: timeAgo(c.date, now.getTime()),
-      y: i * ROW_H,
+      y: i * rowHeight,
     };
   });
 
   const built = buildStandaloneSvg({
     rowsSvg: lane.rowsSvg,
     graphWidth: lane.graphWidth,
-    rowHeight: ROW_H,
+    rowHeight,
     rowCount: rows.length,
     rows: exportRows,
     title: opts.title ?? `GitSight \u2014 ${snapshot.repo}`,
