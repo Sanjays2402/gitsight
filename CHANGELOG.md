@@ -11,6 +11,8 @@
 - **Web companion**: the app opened to a blank page because the build only resolved its assets under `/gitsight/`. The packaged extension also left out files the companion needs, and could start VS Code instead of Node.
 - **Commit graph**: rows no longer drift away from their graph nodes further down the history (web app and VS Code).
 - **Web app**: palette and repo menus now close; `j` / `k` keep the selection in view in short histories.
+- **Range diff**: the code columns get the width that oversized line-number gutters were taking.
+- **Windows**: blame heatmap, open-at-commit and restore-from-commit work for files in subfolders.
 - **Windows**: repositories under `gitsight.web.root` can be opened, and ignored-file paths use `/`.
 - **Forgotten-file nudge + stash naming**: unquote git's C-style quoted paths (`"docs/my notes.md"`, octal escapes like `"\303\244pfel.txt"`). Paths with spaces or unicode no longer slip out of the forgotten-file diagnostic or get quoted names in stash suggestions.
 

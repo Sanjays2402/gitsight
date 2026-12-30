@@ -100,7 +100,7 @@ function renderRangeDiff(from: string, to: string, files: DiffFile[]): string {
         <span class="fp">${esc(f.path)}</span>
         <span class="fs"><span class="add">+${f.additions}</span> <span class="del">−${f.deletions}</span></span>
       </header>
-      <table class="diff"><tbody>${rows.join('')}</tbody></table>
+      <table class="diff"><colgroup><col class="ln"><col><col class="ln"><col></colgroup><tbody>${rows.join('')}</tbody></table>
     </section>`;
   }).join('');
 
@@ -123,7 +123,9 @@ function renderRangeDiff(from: string, to: string, files: DiffFile[]): string {
     .fp { color:var(--vscode-textLink-foreground); }
     table.diff { width:100%; border-collapse:collapse; font-family:var(--vscode-editor-font-family); font-size:12px; table-layout:fixed; }
     table.diff td { padding:1px 8px; vertical-align:top; white-space:pre; overflow:hidden; }
-    td.ln { width:50px; color:#666; text-align:right; user-select:none; background:var(--vscode-editorGutter-background); border-right:1px solid var(--vscode-panel-border); }
+    /* Fixed layout sizes from the first row, which is a colspan header. */
+    col.ln { width:50px; }
+    td.ln { color:#666; text-align:right; user-select:none; background:var(--vscode-editorGutter-background); border-right:1px solid var(--vscode-panel-border); }
     td.src { white-space:pre; }
     td.src.d { background:#ef444422; }
     td.src.a { background:#10b98122; }

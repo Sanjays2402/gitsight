@@ -188,7 +188,9 @@ export class Git {
 
   async show(sha: string): Promise<string> { return this.run(['show', '--stat', '--patch', sha]); }
   async showFile(sha: string, file: string): Promise<string> {
-    return this.run(['show', `${sha}:${path.relative(this.cwd, file)}`]);
+    // `rev:path` only accepts forward slashes, also on Windows.
+    const rel = path.relative(this.cwd, file).split(path.sep).join('/');
+    return this.run(['show', `${sha}:${rel}`]);
   }
   async diff(opts: { staged?: boolean; from?: string; to?: string; file?: string } = {}): Promise<string> {
     const args = ['diff'];
