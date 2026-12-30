@@ -1,10 +1,10 @@
 import * as vscode from 'vscode';
 import { Git, Commit } from '../git/git';
+import { applyRebasePlan } from '../git/interactiveRebase';
 import { timeAgo, colorForAuthor } from '../git/format';
 
-type Action = 'pick' | 'reword' | 'edit' | 'squash' | 'fixup' | 'drop';
-
 let panel: vscode.WebviewPanel | undefined;
+let receiver: vscode.Disposable | undefined;
 
 export async function showInteractiveRebase(git: Git) {
   const onto = await vscode.window.showInputBox({
@@ -12,9 +12,11 @@ export async function showInteractiveRebase(git: Git) {
     value: 'HEAD~10',
   });
   if (!onto) return;
-  const commits = await git.log({ max: 50, branch: `${onto}..HEAD` }).catch(async () =>
-    await git.log({ max: 10 })
-  );
+  const commits = await git.log({ max: 51, branch: `${onto}..HEAD` });
+  if (commits.length > 50) {
+    vscode.window.showErrorMessage('Choose a range of up to 50 commits so the panel shows the whole plan.');
+    return;
+  }
   if (!commits.length) {
     vscode.window.showInformationMessage('No commits to rebase.');
     return;
@@ -33,11 +35,15 @@ export async function showInteractiveRebase(git: Git) {
   panel.title = `Rebase → ${onto}`;
   panel.webview.html = renderRebase(commits.reverse(), onto);
 
-  panel.webview.onDidReceiveMessage(async msg => {
+  // Reopening the panel must not also apply the new plan to the old range.
+  receiver?.dispose();
+  receiver = panel.webview.onDidReceiveMessage(async msg => {
     if (msg.type === 'apply') {
       try {
-        await applyRebasePlan(git, msg.plan, onto);
-        vscode.window.showInformationMessage('Rebase applied successfully.');
+        const result = await applyRebasePlan(git, msg.plan, onto);
+        vscode.window.showInformationMessage(result === 'paused'
+          ? 'Rebase paused for editing. Amend the commit, then run git rebase --continue.'
+          : 'Rebase applied successfully.');
         panel?.dispose();
       } catch (e: any) {
         vscode.window.showErrorMessage(`Rebase failed: ${e.message}. You may need to resolve conflicts.`);
@@ -46,29 +52,6 @@ export async function showInteractiveRebase(git: Git) {
       panel?.dispose();
     }
   });
-}
-
-async function applyRebasePlan(
-  git: Git,
-  plan: { sha: string; action: Action; message?: string }[],
-  onto: string
-) {
-  // Build a sequencer-style script via GIT_SEQUENCE_EDITOR
-  const lines = plan
-    .filter(p => p.action !== 'drop')
-    .map(p => `${p.action} ${p.sha.slice(0, 7)} ${p.message ?? ''}`)
-    .join('\n');
-  const tmp = `/tmp/gitsight-rebase-${Date.now()}.txt`;
-  require('fs').writeFileSync(tmp, lines + '\n');
-  const editor = `cp '${tmp}' "$1"`;
-  await require('util').promisify(require('child_process').execFile)(
-    'git',
-    ['rebase', '-i', onto],
-    {
-      cwd: git.cwd,
-      env: { ...process.env, GIT_SEQUENCE_EDITOR: editor, GIT_EDITOR: 'true' },
-    }
-  );
 }
 
 function renderRebase(commits: Commit[], onto: string): string {
