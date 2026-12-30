@@ -30,7 +30,7 @@ export const DEMO_SNAPSHOT: GraphSnapshot = {
     { sha: 'a0merge0', shortSha: 'a0merge', parents: ['b1main0', 'c2feat0'], author: 'Cake', email: 'cake@local', date: iso(0, 23), subject: 'Merge branch feat/web-frontend', refs: ['HEAD -> main'] },
     { sha: 'b1main0', shortSha: 'b1main0', parents: ['d3main0'], author: 'Sanjay', email: 's@local', date: iso(1, 14), subject: 'chore: bump version to 1.16', refs: ['origin/main'] },
     { sha: 'c2feat0', shortSha: 'c2feat0', parents: ['e4feat0'], author: 'Cake', email: 'cake@local', date: iso(1, 11), subject: 'feat(web): render commit graph in the browser', refs: [] },
-    { sha: 'e4feat0', shortSha: 'e4feat0', parents: ['d3main0'], author: 'Cake', email: 'cake@local', date: iso(2, 16), subject: 'feat(shared): extract stack-agnostic graph core', refs: ['feat/web-frontend'] },
+    { sha: 'e4feat0', shortSha: 'e4feat0', parents: ['d3main0'], author: 'Cake', email: 'cake@local', date: iso(2, 16), subject: 'feat(shared): extract stack-agnostic graph core', refs: ['refs/heads/feat/web-frontend'] },
     { sha: 'd3main0', shortSha: 'd3main0', parents: ['f5main0'], author: 'Sanjay', email: 's@local', date: iso(3, 10), subject: 'fix: guard against detached HEAD in snapshot', refs: [] },
     { sha: 'f5main0', shortSha: 'f5main0', parents: ['g6main0'], author: 'Ada', email: 'ada@local', date: iso(5, 13), subject: 'refactor: simplify lane assignment loop', refs: ['tag: v1.15.0'] },
     { sha: 'g6main0', shortSha: 'g6main0', parents: ['h7main0'], author: 'Sanjay', email: 's@local', date: iso(8, 9), subject: 'docs: document the snapshot wire format', refs: [] },

@@ -10,7 +10,9 @@ import {
   buildGraphSnapshot,
   resolveHeadLabel,
 } from '../../src/shared/graphSnapshotBuild';
-import { assignLanes } from '../../src/shared/graphCore';
+import { assignLanes, classifyRef, refLabel } from '../../src/shared/graphCore';
+import { buildRefRail, refQuery } from '../../src/shared/refRail';
+import { filterCommits } from '../../src/shared/commitQuery';
 
 const US = LOG_FIELD_SEP;
 const RS = LOG_RECORD_SEP;
@@ -37,6 +39,7 @@ test('buildLogArgs defaults to --all with a max-count, overridable', () => {
   const def = buildLogArgs();
   assert.equal(def[0], 'log');
   assert.ok(def.includes('--all'));
+  assert.ok(def.includes('--decorate=full'));
   assert.ok(def.some(a => a === '--max-count=500'));
 
   const scoped = buildLogArgs({ max: 50, all: false });
@@ -112,6 +115,34 @@ test('buildGraphSnapshot output feeds straight into the shared lane layout', () 
   // Merge commit (2 parents) opens a second lane somewhere in the layout.
   const maxLanes = Math.max(...rows.map(r => r.lanes.length));
   assert.ok(maxLanes >= 2);
+});
+
+test('full decorations distinguish a local branch with slashes from its remote', () => {
+  const refs = [
+    'HEAD -> refs/heads/main', 'refs/heads/feature/x', 'refs/remotes/origin/feature/x',
+    'tag: refs/tags/release/v1', 'refs/remotes/origin/HEAD',
+  ];
+  const commit = parseLogRecord(rec(['abc', 'abc', '', 'Ada', 'a@x', '2026-06-20', 'subject', refs.join(', ')]))!;
+
+  assert.deepEqual(commit.refs.map(r => [classifyRef(r), refLabel(r)]), [
+    ['head', 'HEAD -> main'],
+    ['branch', 'feature/x'],
+    ['remote', 'origin/feature/x'],
+    ['tag', 'release/v1'],
+    ['remote', 'origin/HEAD'],
+  ]);
+  const rail = buildRefRail([commit]);
+  assert.deepEqual(rail.map(r => [r.group, r.name, r.isHead]), [
+    ['branch', 'main', true],
+    ['branch', 'feature/x', false],
+    ['remote', 'origin/feature/x', false],
+    ['tag', 'release/v1', false],
+  ]);
+  for (const [i, ref] of rail.entries()) {
+    const single = { ...commit, refs: [refs[i]] };
+    assert.deepEqual(filterCommits([single], refQuery(ref)), [single]);
+  }
+  assert.deepEqual(filterCommits([commit], 'ref:heads'), []);
 });
 
 test('buildGraphSnapshot falls back to safe defaults for blank metadata', () => {

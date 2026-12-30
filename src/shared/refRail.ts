@@ -6,8 +6,8 @@
  * the web app's left filter rail: local branches, remote branches, and
  * tags, each with the commit count that carries them and the tip sha.
  *
- * The snapshot's `%D` refs look like `HEAD -> main`, `origin/main`,
- * `tag: v1.0.0`, `feature/x`. This module normalises and buckets them so
+ * New snapshots use full `%D` decorations, e.g. `refs/heads/feature/x`.
+ * Older snapshots use short names. This module groups both formats so
  * the rail can render branch/tag/remote sections that, when clicked,
  * drive the shared commit-query `ref:` term.
  *
@@ -38,28 +38,24 @@ export function classifyRailRef(raw: string): { name: string; group: RefGroup; i
   const ref = raw.trim();
   if (!ref) return null;
 
-  // `HEAD -> main` : HEAD pointer plus the branch it points to.
-  const headArrow = /^HEAD -> (.+)$/.exec(ref);
-  if (headArrow) {
-    return { name: headArrow[1].trim(), group: 'branch', isHead: true };
-  }
-  // Bare detached HEAD — not a nameable rail entry.
-  if (ref === 'HEAD') return null;
-
-  // `tag: v1.0.0`
-  if (ref.startsWith('tag:')) {
-    return { name: ref.slice(4).trim(), group: 'tag', isHead: false };
+  if (ref === 'HEAD') return null; // Detached HEAD has no branch name.
+  const isHead = ref.startsWith('HEAD -> ');
+  if (isHead || ref.startsWith('refs/heads/')) {
+    const name = ref.replace(/^HEAD -> /, '').replace(/^refs\/heads\//, '');
+    return { name, group: 'branch', isHead };
   }
 
-  // `origin/main`, `upstream/feature/x` : a `/` means a remote-tracking ref.
-  // `origin/HEAD` is a symbolic alias we don't want in the rail.
-  if (ref.includes('/')) {
-    if (/\/HEAD$/.test(ref)) return null;
-    return { name: ref, group: 'remote', isHead: false };
+  if (ref.startsWith('tag:') || ref.startsWith('refs/tags/')) {
+    const name = ref.replace(/^tag:\s*/, '').replace(/^refs\/tags\//, '');
+    return { name, group: 'tag', isHead: false };
   }
 
-  // Plain local branch.
-  return { name: ref, group: 'branch', isHead: false };
+  // Only fall back to the slash heuristic for legacy short names.
+  const remote = /^refs\/remotes\/(.+)$/.exec(ref);
+  const name = remote?.[1] ?? ref;
+  if (name.endsWith('/HEAD')) return null;
+  const group = remote || name.includes('/') ? 'remote' : 'branch';
+  return { name, group, isHead: false };
 }
 
 /**
