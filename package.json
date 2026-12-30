@@ -2777,6 +2777,7 @@
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
+    "screenshots": "npm run compile && npm --prefix web run build && node scripts/renderReadmeShots.js",
     "build:web": "npm --prefix web ci && npm --prefix web run build",
     "package": "npm run build:web && vsce package --no-dependencies",
     "lint": "tsc -p ./ --noEmit",
@@ -2791,7 +2792,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/gitsight/gitsight"
+    "url": "https://github.com/Sanjays2402/gitsight"
   },
   "license": "MIT"
 }

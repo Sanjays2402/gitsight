@@ -15,10 +15,23 @@ Open a Git repository in VS Code, explore its commit graph, and select a commit 
 ### Commit Graph
 Multi-lane graph webview with branch/tag/HEAD ref pills, per-author colors, live search.
 
-### Sidebar Views
-12 tree views — Repositories, Commits, Branches, Remotes, Tags, Stashes, Worktrees, Contributors, File History, Line History, Search, **Pull Requests**.
+Switch between comfortable and compact rows from the toolbar, or with `gitsight.graph.density`:
 
-![Sidebar](screenshots/sidebar.png)
+![Comfortable and compact graph rows side by side](screenshots/graph-density.png)
+
+### Web App
+The same graph in your browser, with activity, contributors, blame, compare and stash views. It runs on your machine and only answers requests from it. Command: **GitSight: Open Web App**.
+
+![Web app commit graph with a commit open](screenshots/web-graph.png)
+
+| Blame | Activity |
+|---|---|
+| ![Web app blame heatmap](screenshots/web-blame.png) | ![Web app activity calendar](screenshots/web-activity.png) |
+
+### Sidebar Views
+14 tree views — Repositories, Commits, Branches, Remotes, Tags, Stashes, Worktrees, Contributors, File History, Line History, Search & Compare, Pull Requests, Issues, Recent Files.
+
+<img src="screenshots/sidebar.png" alt="GitSight sidebar" width="440">
 
 ### Blame Heatmap
 Visualize file history at a glance: red = recent commits, blue = ancient. Author dots and per-line attribution.
@@ -48,6 +61,11 @@ Compare any two refs (`main` ↔ `feature/x`, `v1.0` ↔ `HEAD`) in a GitHub-sty
 Drop the `<<<<<<<` markers. Visual conflict resolution with **Accept Ours / Accept Theirs / Accept Both / Edit** buttons per chunk. Optional base view. Click Save & Stage — done. Command: **GitSight: Resolve Merge Conflicts**.
 
 ![Merge Conflict Resolver](screenshots/conflict-resolver.png)
+
+### Stash Visualizer
+Every stash with its changed files. Tick the ones you want and apply just those. Command: **GitSight: Stash Visualizer**.
+
+![Stash Visualizer](screenshots/stash-visualizer.png)
 
 ### GitHub Issues Sidebar
 Full Issues view alongside Pull Requests. Filter by **All / Assigned to Me / Created by Me**. Click any issue to open a rich webview with full markdown body, labels, and the entire comment thread. Backed by `gh` CLI — no token management.
@@ -229,6 +247,7 @@ Branch + ahead/behind, commit sparkline, CI status pill, CODEOWNERS owner pill, 
 npm install
 npm run compile
 # F5 in VS Code → Extension Development Host
+npm run screenshots     # redraw the README images from a demo repo
 ```
 
 ## Package & Install

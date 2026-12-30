@@ -5,6 +5,8 @@ src/**
 test/**
 out-test/**
 scripts/**
+# README images are linked from GitHub, not read from the package.
+screenshots/**
 .gitignore
 **/tsconfig*.json
 **/*.map
