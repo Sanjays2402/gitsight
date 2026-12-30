@@ -2,6 +2,7 @@
 
 ## Unreleased
 ### Added
+- **Contributing guide**: added `CONTRIBUTING.md` with setup, the web app, tests, where code belongs and the pull request checklist, and linked it from the README.
 - **Graph density**: switch the commit graph between comfortable and compact rows. In VS Code use the graph toolbar or `gitsight.graph.density`; in the web app use the toolbar, `d`, or the command palette. Your scroll position is kept.
 
 ### Security

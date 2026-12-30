@@ -243,6 +243,8 @@ Branch + ahead/behind, commit sparkline, CI status pill, CODEOWNERS owner pill, 
 
 ## Develop
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the contributor guide: setup, the web app, tests and where things go.
+
 ```bash
 npm install
 npm run compile
