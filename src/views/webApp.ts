@@ -156,7 +156,13 @@ type TryResult =
 function tryPort(args: string[], port: number): Promise<TryResult> {
   return new Promise<TryResult>(resolve => {
     let settled = false;
-    const proc = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], detached: false });
+    const proc = spawn(process.execPath, args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: false,
+      // In desktop VS Code execPath is Electron, which only behaves as Node
+      // (rather than opening another window) with this set.
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    });
     const finish = (r: TryResult) => {
       if (settled) return;
       settled = true;

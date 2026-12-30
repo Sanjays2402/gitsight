@@ -9,9 +9,11 @@
  * companion server (it needs fs); everything decidable from strings lives
  * here so it's covered by the extension's node:test suite.
  *
- * Paths are expected pre-resolved to absolute POSIX form (the server uses
- * node:path.resolve, which yields `/`-separated absolutes on the cron
- * host). No cross-file runtime import (Node type-stripping).
+ * Paths are expected pre-resolved to absolute form (the server uses
+ * node:path.resolve). Both POSIX and Windows (`C:\x`, `\\server\share`)
+ * shapes are handled; a path is only treated as Windows when it looks like
+ * one, because a backslash is a legal filename character on POSIX. No
+ * cross-file runtime import (Node type-stripping).
  *
  * Tests: test/git/repoPicker.test.ts
  */
@@ -25,16 +27,36 @@ export interface RepoEntry {
   current: boolean;
 }
 
-/** Drop trailing slashes (but keep a bare root `/`). */
+/** Whether an absolute path is a Windows drive (`C:\`) or UNC path. */
+function isWindowsPath(p: string): boolean {
+  return /^(?:[A-Za-z]:[\\/]|\\\\)/.test(p);
+}
+
+/**
+ * The form two paths are compared in. Windows paths are case-insensitive and
+ * accept either separator; POSIX paths are compared exactly.
+ */
+function comparable(p: string): string {
+  const s = stripTrailingSlash(p);
+  return isWindowsPath(s) ? s.replace(/\\/g, '/').toLowerCase() : s;
+}
+
+/** Drop trailing slashes (but keep a bare root: `/` or `C:\`). */
 export function stripTrailingSlash(p: string): string {
   if (p.length <= 1) return p;
+  if (isWindowsPath(p)) {
+    const trimmed = p.replace(/[\\/]+$/, '');
+    return /^[A-Za-z]:$/.test(trimmed) ? `${trimmed}\\` : trimmed;
+  }
   return p.replace(/\/+$/, '') || '/';
 }
 
-/** Basename of a POSIX path, robust to trailing slashes. */
+/** Basename of a path, robust to trailing slashes. */
 export function repoName(p: string): string {
   const trimmed = stripTrailingSlash(p);
-  const idx = trimmed.lastIndexOf('/');
+  const idx = isWindowsPath(trimmed)
+    ? Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'))
+    : trimmed.lastIndexOf('/');
   return idx === -1 ? trimmed : trimmed.slice(idx + 1) || trimmed;
 }
 
@@ -45,10 +67,10 @@ export function repoName(p: string): string {
  */
 export function isWithinRoot(root: string, candidate: string): boolean {
   if (!root || !candidate) return false;
-  const r = stripTrailingSlash(root);
-  const c = stripTrailingSlash(candidate);
+  const r = comparable(root);
+  const c = comparable(candidate);
   if (c === r) return true;
-  return c.startsWith(r === '/' ? '/' : r + '/');
+  return c.startsWith(r.endsWith('/') ? r : r + '/');
 }
 
 /**
@@ -61,7 +83,7 @@ export function isRepoAllowed(
   opts: { repo: string; root?: string },
 ): boolean {
   if (!candidate) return false;
-  if (stripTrailingSlash(candidate) === stripTrailingSlash(opts.repo)) return true;
+  if (comparable(candidate) === comparable(opts.repo)) return true;
   if (opts.root && isWithinRoot(opts.root, candidate)) return true;
   return false;
 }
@@ -72,14 +94,15 @@ export function isRepoAllowed(
  * alphabetically by display name (case-insensitive), ties broken by path.
  */
 export function buildRepoEntries(paths: string[], currentPath: string): RepoEntry[] {
-  const current = stripTrailingSlash(currentPath);
+  const current = comparable(currentPath);
   const seen = new Set<string>();
   const entries: RepoEntry[] = [];
   for (const raw of [currentPath, ...paths]) {
     const p = stripTrailingSlash(raw);
-    if (!p || seen.has(p)) continue;
-    seen.add(p);
-    entries.push({ name: repoName(p), path: p, current: p === current });
+    const key = comparable(raw);
+    if (!p || seen.has(key)) continue;
+    seen.add(key);
+    entries.push({ name: repoName(p), path: p, current: key === current });
   }
   entries.sort((a, b) => {
     if (a.current !== b.current) return a.current ? -1 : 1;

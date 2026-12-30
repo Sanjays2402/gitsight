@@ -1,8 +1,22 @@
 .vscode/**
+.github/**
+.cron-state/**
 src/**
+test/**
+out-test/**
+scripts/**
 .gitignore
-**/tsconfig.json
+**/tsconfig*.json
 **/*.map
 **/*.ts
 node_modules/**
 !out/**
+# The web companion runs from source: the server, its build, and the shared
+# modules it imports directly (Node strips the types).
+web/node_modules/**
+web/src/**
+web/public/**
+web/server/*.test.mjs
+web/index.html
+web/package-lock.json
+!src/shared/*.ts

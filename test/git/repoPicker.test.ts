@@ -98,3 +98,25 @@ test('buildRepoEntries breaks name ties by path', () => {
   const dups = entries.filter(e => e.name === 'dup');
   assert.deepEqual(dups.map(e => e.path), ['/a/dup', '/z/dup']);
 });
+
+// ── Windows paths ────────────────────────────────────────────────────
+
+test('repo gate handles Windows paths, ignoring case and separator', () => {
+  const opts = { repo: 'D:\\work\\main', root: 'C:\\Projects' };
+  assert.equal(isRepoAllowed('C:\\Projects\\a', opts), true);
+  assert.equal(isRepoAllowed('c:/projects/a', opts), true);
+  assert.equal(isRepoAllowed('d:\\Work\\main\\', opts), true);
+  assert.equal(isRepoAllowed('C:\\Projects-evil\\a', opts), false);
+  assert.equal(isRepoAllowed('D:\\Projects\\a', opts), false);
+  assert.equal(isRepoAllowed('C:\\x', { repo: 'D:\\r', root: 'C:\\' }), true);
+});
+
+test('POSIX paths stay case-sensitive and keep literal backslashes', () => {
+  assert.equal(isRepoAllowed('/projects/a', { repo: '/r', root: '/Projects' }), false);
+  assert.equal(repoName('/srv/odd\\name'), 'odd\\name');
+});
+
+test('buildRepoEntries names and de-dupes Windows repos', () => {
+  const entries = buildRepoEntries(['c:\\projects\\A', 'C:\\Projects\\b'], 'C:\\Projects\\a');
+  assert.deepEqual(entries.map(e => [e.name, e.current]), [['a', true], ['b', false]]);
+});

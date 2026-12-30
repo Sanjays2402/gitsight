@@ -42,6 +42,7 @@ import {
   isRepoAllowed,
   buildRepoEntries,
 } from '../../src/shared/repoPicker.ts';
+import { isLocalRequest } from '../../src/shared/requestGuard.ts';
 import { parsePorcelainBlame, buildIgnoreRevArgs } from '../../src/shared/blame.ts';
 import { buildActivityCalendar, parseChurnByDay, buildActivityCalendarFromCounts, CHURN_LOG_FORMAT, isDayKey, filterCommitsByDay, isCalendarYear, calendarYears, filterCountsByYear, inCalendarYear, YEAR_MAX_WEEKS } from '../../src/shared/activity.ts';
 import { buildContributors, parseChurnByEmail, applyChurn, CONTRIBUTOR_CHURN_FORMAT } from '../../src/shared/contributors.ts';
@@ -678,7 +679,6 @@ function sendJson(res, code, body) {
   res.writeHead(code, {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
-    'access-control-allow-origin': '*',
   });
   res.end(payload);
 }
@@ -737,6 +737,15 @@ async function serveStatic(res, urlPath) {
     res.writeHead(200, { 'content-type': MIME[extname(filePath)] ?? 'application/octet-stream' });
     res.end(data);
   } catch {
+    // A missing asset is a 404: answering with HTML would make the browser
+    // fail on a MIME error and leave a blank page with no clue why.
+    if (extname(filePath)) {
+      const built = await stat(join(DIST_DIR, 'index.html')).then(() => true, () => false);
+      if (built) {
+        res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
+        return;
+      }
+    }
     // SPA fallback: serve index.html for unknown non-asset routes.
     try {
       const html = await readFile(join(DIST_DIR, 'index.html'));
@@ -808,7 +817,6 @@ export async function openEventStream(req, res, repo, watchers) {
     'content-type': 'text/event-stream; charset=utf-8',
     'cache-control': 'no-store',
     connection: 'keep-alive',
-    'access-control-allow-origin': '*',
     'x-accel-buffering': 'no',
   });
   // Greet the client so EventSource flips to OPEN immediately.
@@ -837,6 +845,10 @@ export async function openEventStream(req, res, repo, watchers) {
 export function createCompanionServer(opts) {
   const watchers = createWatcherRegistry();
   const server = createServer(async (req, res) => {
+    if (!isLocalRequest(req.headers)) {
+      sendJson(res, 403, { error: 'only requests from this machine are allowed' });
+      return;
+    }
     const url = new URL(req.url ?? '/', 'http://localhost');
     try {
       if (url.pathname === '/api/health') {

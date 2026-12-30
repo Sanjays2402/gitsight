@@ -70,7 +70,7 @@ export function attributeIgnoredFiles(verboseOut: string, repoRoot: string): Att
 }
 
 function normaliseRelPath(file: string, repoRoot: string): string {
-  if (path.isAbsolute(file)) return path.relative(repoRoot, file);
+  if (path.isAbsolute(file)) return path.relative(repoRoot, file).split(path.sep).join('/');
   return file;
 }
 

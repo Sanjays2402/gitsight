@@ -10,9 +10,10 @@ import { fileURLToPath, URL } from 'node:url';
 // build time.
 export default defineConfig(({ command }) => ({
   root: '.',
-  // Project-page deploy: assets must resolve under /gitsight/ on GitHub Pages
-  // for the production build; dev server stays at root.
-  base: command === 'build' ? '/gitsight/' : '/',
+  // Relative assets, because one build is served from two places: /gitsight/
+  // on GitHub Pages and / on the companion server. Routing is hash-based, so
+  // the page itself never sits at a deeper path.
+  base: command === 'build' ? './' : '/',
   resolve: {
     alias: {
       '@shared': fileURLToPath(new URL('../src/shared', import.meta.url)),

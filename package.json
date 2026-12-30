@@ -1546,6 +1546,19 @@
           "default": true,
           "description": "Show repo summary in the status bar."
         },
+        "gitsight.graph.density": {
+          "type": "string",
+          "enum": [
+            "comfortable",
+            "compact"
+          ],
+          "enumDescriptions": [
+            "Roomier rows",
+            "Shorter rows, so more history fits on screen"
+          ],
+          "default": "comfortable",
+          "description": "Row density of the Commit Graph."
+        },
         "gitsight.graph.maxCommits": {
           "type": "number",
           "default": 1000,
@@ -2764,7 +2777,8 @@
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "package": "vsce package --no-dependencies",
+    "build:web": "npm --prefix web ci && npm --prefix web run build",
+    "package": "npm run build:web && vsce package --no-dependencies",
     "lint": "tsc -p ./ --noEmit",
     "test:compile": "tsc -p ./tsconfig.test.json",
     "test": "npm run test:compile && node --test out-test/test/**/*.test.js"

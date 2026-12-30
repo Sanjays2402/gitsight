@@ -15,7 +15,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve, basename } from 'node:path';
+import { request } from 'node:http';
 import { parseArgs, buildSnapshotForRepo, buildCommitDetailForRepo, buildFileDiffForRepo, scanReposUnder, resolveRequestRepo, isSafeRev, buildBlameForRepo, buildActivityForRepo, buildDayCommitsForRepo, buildContributorsForRepo, buildAuthorDetailForRepo, resolveGitDir, createWatcherRegistry, createCompanionServer, buildCompareForRepo, buildStashesForRepo, buildStashFileDiffForRepo, runStashActionForRepo, runStashCreateForRepo, readJsonBody } from './index.mjs';
 
 const pexec = promisify(execFile);
@@ -31,17 +32,17 @@ test('parseArgs defaults to cwd, port 5274, max 500', () => {
 
 test('parseArgs reads --repo/--port/--max and the -C alias', () => {
   const o = parseArgs(['--repo', '/x/y', '--port', '9001', '--max', '25']);
-  assert.equal(o.repo, '/x/y');
+  assert.equal(o.repo, resolve('/x/y'));
   assert.equal(o.port, 9001);
   assert.equal(o.max, 25);
 
   const aliased = parseArgs(['-C', '/z']);
-  assert.equal(aliased.repo, '/z');
+  assert.equal(aliased.repo, resolve('/z'));
 });
 
 test('parseArgs reads --root and resolves it to an absolute path', () => {
   const o = parseArgs(['--root', '/Projects']);
-  assert.equal(o.root, '/Projects');
+  assert.equal(o.root, resolve('/Projects'));
   const none = parseArgs([]);
   assert.equal(none.root, undefined);
 });
@@ -261,7 +262,7 @@ test('scanReposUnder finds git repos one level under the root', async () => {
     await git(join(root, 'repo-b'), ['init', '-q', '-b', 'main']);
 
     const found = await scanReposUnder(root);
-    const names = found.map(p => p.split('/').pop()).sort();
+    const names = found.map(p => basename(p)).sort();
     assert.ok(names.includes('repo-a'));
     assert.ok(names.includes('repo-b'));
     assert.ok(!names.includes('not-a-repo'));
@@ -278,11 +279,12 @@ test('scanReposUnder returns [] for a missing root or no root', async () => {
 // ── resolveRequestRepo (security gate) ───────────────────────────────
 
 test('resolveRequestRepo permits the default repo and repos under root', () => {
-  const opts = { repo: '/srv/main', root: '/Projects' };
+  // parseArgs resolves both, so the gate always sees absolute paths.
+  const opts = { repo: resolve('/srv/main'), root: resolve('/Projects') };
   const sp = (q) => new URLSearchParams(q);
-  assert.equal(resolveRequestRepo(sp(''), opts), '/srv/main');
-  assert.equal(resolveRequestRepo(sp('repo=/srv/main'), opts), '/srv/main');
-  assert.equal(resolveRequestRepo(sp('repo=/Projects/x'), opts), '/Projects/x');
+  assert.equal(resolveRequestRepo(sp(''), opts), opts.repo);
+  assert.equal(resolveRequestRepo(sp('repo=/srv/main'), opts), opts.repo);
+  assert.equal(resolveRequestRepo(sp('repo=/Projects/x'), opts), resolve('/Projects/x'));
 });
 
 test('resolveRequestRepo throws on a disallowed override', () => {
@@ -978,3 +980,37 @@ test('GET /api/events streams a hello then a refresh when HEAD moves', async () 
   }
 });
 
+// ── HTTP surface: request guard + static assets ──────────────────────
+
+test('companion refuses other origins and rebound hosts, and never opens CORS', async () => {
+  const server = createCompanionServer({ repo: process.cwd(), port: 0, max: 5, allowMutations: true });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  // node:http rather than fetch, which won't let a test forge Host/Origin.
+  const send = (path, headers = {}, method = 'GET') =>
+    new Promise((done, fail) => {
+      const req = request({ host: '127.0.0.1', port, path, method, headers }, res => {
+        res.resume();
+        res.on('end', () => done(res));
+      });
+      req.on('error', fail);
+      req.end();
+    });
+  try {
+    const own = await send('/api/health', { origin: `http://127.0.0.1:${port}` });
+    assert.equal(own.statusCode, 200);
+    assert.equal(own.headers['access-control-allow-origin'], undefined);
+    assert.equal((await send('/api/health')).statusCode, 200);
+
+    assert.equal((await send('/api/graph', { origin: 'https://evil.example' })).statusCode, 403);
+    assert.equal((await send('/api/graph', { host: `evil.example:${port}` })).statusCode, 403);
+    assert.equal(
+      (await send('/api/stash-action', { origin: 'https://evil.example' }, 'POST')).statusCode,
+      403,
+    );
+    // Missing assets must not be answered with the HTML shell.
+    assert.equal((await send('/assets/nope.js')).statusCode, 404);
+  } finally {
+    await new Promise(r => server.close(r));
+  }
+});
