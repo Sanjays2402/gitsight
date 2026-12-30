@@ -65,6 +65,36 @@ test('assignLanes handles an octopus merge (3 parents)', () => {
   assert.ok(maxLanes >= 3, 'octopus reserves three lanes');
 });
 
+test('two branch tips join at their shared parent and release the spare lane', () => {
+  const rows = assignLanes([
+    c('F', ['A']), c('M', ['B']), c('B', ['A']), c('A', ['R']),
+    c('X', []), c('R', []),
+  ], PALETTE);
+  assert.equal(rows[3].lane, 0);
+  assert.equal(rows[4].lane, 1, 'the new tip reuses the spare lane');
+  assert.deepEqual(rows[5].lanes.map(l => l?.sha), ['R', undefined]);
+
+  const { rowsSvg } = buildLaneSvg(rows, { colWidth: 20, rowHeight: 30 });
+  const [, , branch, shared] = rowsSvg.split('</g>');
+  // B continues down its own lane up to the top of A's row, then bends into A.
+  assert.match(branch, /<line x1="35" y1="15" x2="35" y2="30"/);
+  assert.match(shared, /<path d="M35,0 [^"]* 15,15" stroke="#bbb"/);
+  assert.doesNotMatch(shared, /x1="35" y1="15"/);
+});
+
+test('a merge with an already pending parent keeps both incoming paths connected', () => {
+  const rows = assignLanes([
+    c('tip', ['base']), c('merge', ['side', 'base']),
+    c('side', ['base']), c('base', ['root']), c('root', []),
+  ], PALETTE);
+  const [, merge, side, base] = buildLaneSvg(rows).rowsSvg.split('</g>');
+  assert.match(merge, /<path d="M29,14 [^"]* 45,28"/);
+  assert.match(side, /<line x1="45" y1="14" x2="45" y2="28"/);
+  assert.match(base, /<path d="M29,0 [^"]* 13,14"/);
+  assert.match(base, /<path d="M45,0 [^"]* 13,14"/);
+  assert.deepEqual(rows[4].lanes.filter(Boolean).map(l => l?.sha), ['root']);
+});
+
 test('assignLanes cycles the palette as new lanes open', () => {
   const commits = [
     c('m', ['p1', 'p2']),

@@ -42,8 +42,8 @@ export interface LaneRow<C extends GraphInputCommit = GraphInputCommit> {
 /**
  * Assign each commit to a lane using a forward-scan railroad algorithm.
  *
- * Identical behaviour to the original CommitGraphPanel.renderGraph inline
- * logic (F1) — extracted verbatim so the extension render is unchanged.
+ * Several lanes can wait for the same commit. Keep them all in its row
+ * snapshot so the renderer can join them, then continue on the leftmost.
  *
  * `commits` must be in `git log` order (newest first). `palette` colours
  * are cycled as new lanes open.
@@ -56,12 +56,11 @@ export function assignLanes<C extends GraphInputCommit>(
   const lanes: (Lane | null)[] = [];
   const rows: LaneRow<C>[] = [];
   let colorIdx = 0;
-  const byParent = new Map<string, number>();
 
   for (const c of commits) {
-    let laneIdx = byParent.get(c.sha);
+    let laneIdx = lanes.findIndex(l => l?.sha === c.sha);
     let color: string;
-    if (laneIdx === undefined) {
+    if (laneIdx === -1) {
       laneIdx = lanes.findIndex(l => l === null);
       if (laneIdx === -1) { laneIdx = lanes.length; lanes.push(null); }
       color = colors[colorIdx++ % colors.length];
@@ -70,18 +69,19 @@ export function assignLanes<C extends GraphInputCommit>(
     }
     lanes[laneIdx] = { sha: c.sha, color };
     const snapshot = lanes.map(l => (l ? { ...l } : null));
+    for (let i = laneIdx + 1; i < lanes.length; i++) {
+      if (lanes[i]?.sha === c.sha) lanes[i] = null;
+    }
 
     if (c.parents.length === 0) {
       lanes[laneIdx] = null;
     } else {
       lanes[laneIdx] = { sha: c.parents[0], color };
-      byParent.set(c.parents[0], laneIdx);
       for (let i = 1; i < c.parents.length; i++) {
         let n = lanes.findIndex(l => l === null);
         if (n === -1) { n = lanes.length; lanes.push(null); }
         const pc = colors[colorIdx++ % colors.length];
         lanes[n] = { sha: c.parents[i], color: pc };
-        byParent.set(c.parents[i], n);
       }
     }
     rows.push({ commit: c, lane: laneIdx, lanes: snapshot, color });
@@ -115,10 +115,8 @@ export interface LaneSvgResult {
  * Build the SVG `<g>` fragment for every laid-out row: vertical lane
  * segments, parent-edge curves, and the commit node circle.
  *
- * Extracted verbatim from the original inline renderer so the geometry
- * is pixel-identical. The only parameterised value is `nodeStroke`
- * (was a hard-coded `var(--vscode-editor-background)`), because the
- * standalone web app and the export path each need a different stroke.
+ * Each incoming lane joins the node in the top half of the row. The
+ * bottom half connects the node to its parents' newly assigned lanes.
  */
 export function buildLaneSvg(
   rows: LaneRow[],
@@ -137,13 +135,18 @@ export function buildLaneSvg(
     r.lanes.forEach((l, idx) => {
       if (!l) return;
       const x = idx * colW + colW / 2 + 5;
+      if (idx !== r.lane && l.sha === r.commit.sha) {
+        parts.push(`<path d="M${x},0 C${x},${rowH * 0.5} ${cx},${rowH * 0.15} ${cx},${rowH / 2}" stroke="${l.color}" stroke-width="2" fill="none"/>`);
+        return;
+      }
       parts.push(`<line x1="${x}" y1="0" x2="${x}" y2="${rowH / 2}" stroke="${l.color}" stroke-width="2"/>`);
-      const continues = nextLanes.some((nl, ni) => nl && nl.sha === l.sha && ni === idx);
+      const continues = nextLanes[idx]?.sha === l.sha;
       if (continues) parts.push(`<line x1="${x}" y1="${rowH / 2}" x2="${x}" y2="${rowH}" stroke="${l.color}" stroke-width="2"/>`);
     });
-    r.commit.parents.forEach(p => {
-      const nIdx = nextLanes.findIndex(nl => nl && nl.sha === p);
-      if (nIdx === -1) return;
+    // A different child may already have a lane to the same parent.
+    // Connect only the slots opened by this row, leaving through-lines alone.
+    nextLanes.forEach((nl, nIdx) => {
+      if (!nl || r.lanes[nIdx]?.sha === nl.sha || !r.commit.parents.includes(nl.sha)) return;
       const nx = nIdx * colW + colW / 2 + 5;
       if (nx === cx) parts.push(`<line x1="${cx}" y1="${rowH / 2}" x2="${nx}" y2="${rowH}" stroke="${r.color}" stroke-width="2"/>`);
       else parts.push(`<path d="M${cx},${rowH / 2} C${cx},${rowH * 0.85} ${nx},${rowH * 0.5} ${nx},${rowH}" stroke="${r.color}" stroke-width="2" fill="none"/>`);
