@@ -26,7 +26,7 @@ export interface GraphSnapshotCommit extends GraphInputCommit {
   /** ISO-8601 author date. */
   date: string;
   subject: string;
-  /** Decoration refs (`%D`): branch names, `tag: x`, `HEAD -> y`. */
+  /** Full `%D` decorations, e.g. `refs/heads/feature/x` or `HEAD -> refs/heads/main`. */
   refs: string[];
 }
 

@@ -11,7 +11,7 @@
  * Git.log in src/git/git.ts) so subjects + refs with arbitrary
  * punctuation survive intact:
  *
- *   git log --all --max-count=N \
+ *   git log --all --decorate=full --max-count=N \
  *     --pretty=format:%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%aI%x1f%s%x1f%D%x1e
  *
  * Field order: sha, shortSha, parents, author, email, isoDate, subject, refs
@@ -31,7 +31,7 @@ export const LOG_PRETTY_FORMAT =
 
 /** The full argv (after `git`) the server runs for a snapshot. */
 export function buildLogArgs(opts: { max?: number; all?: boolean } = {}): string[] {
-  const args = ['log', `--pretty=format:${LOG_PRETTY_FORMAT}`, `--max-count=${opts.max ?? 500}`];
+  const args = ['log', '--decorate=full', `--pretty=format:${LOG_PRETTY_FORMAT}`, `--max-count=${opts.max ?? 500}`];
   if (opts.all ?? true) args.push('--all');
   return args;
 }

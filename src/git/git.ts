@@ -124,7 +124,7 @@ export class Git {
   async log(opts: { max?: number; file?: string; line?: { start: number; end: number }; branch?: string; all?: boolean; grep?: string; author?: string } = {}): Promise<Commit[]> {
     const sep = '\x1f', recSep = '\x1e';
     const fmt = ['%H', '%h', '%P', '%an', '%ae', '%aI', '%s', '%b', '%D'].join(sep) + recSep;
-    const args = ['log', `--pretty=format:${fmt}`, `--max-count=${opts.max ?? 500}`];
+    const args = ['log', '--decorate=full', `--pretty=format:${fmt}`, `--max-count=${opts.max ?? 500}`];
     if (opts.all) args.push('--all');
     if (opts.grep) args.push(`--grep=${opts.grep}`, '--regexp-ignore-case');
     if (opts.author) args.push(`--author=${opts.author}`);

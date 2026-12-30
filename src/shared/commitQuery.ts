@@ -136,7 +136,9 @@ export function termMatches(term: QueryTerm, c: QueryableCommit): boolean {
     case 'grep':
       return c.subject.toLowerCase().includes(v);
     case 'ref':
-      return c.refs.some(r => r.toLowerCase().includes(v));
+      // Match the short decoration, so e.g. "ref:heads" doesn't select every local branch.
+      return c.refs.some(r => r.replace(/^(HEAD -> |tag: )?refs\/(?:heads|remotes|tags)\//, '$1')
+        .toLowerCase().includes(v));
     case 'sha':
       return c.sha.toLowerCase().startsWith(v) || c.shortSha.toLowerCase().startsWith(v);
     case 'since': {

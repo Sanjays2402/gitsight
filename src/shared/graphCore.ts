@@ -177,13 +177,15 @@ export function escapeHtml(s: string): string {
 export type RefKind = 'tag' | 'head' | 'remote' | 'branch';
 
 export function classifyRef(ref: string): RefKind {
-  if (ref.startsWith('tag:')) return 'tag';
-  if (ref === 'HEAD' || ref.includes('HEAD')) return 'head';
-  if (ref.includes('/')) return 'remote';
-  return 'branch';
+  if (ref.startsWith('tag:') || ref.startsWith('refs/tags/')) return 'tag';
+  if (ref === 'HEAD' || ref.startsWith('HEAD -> ')) return 'head';
+  if (ref.startsWith('refs/heads/')) return 'branch';
+  if (ref.startsWith('refs/remotes/')) return 'remote';
+  // Older snapshots only carry short names, without a namespace.
+  return ref.includes('/') ? 'remote' : 'branch';
 }
 
-/** Strip the `tag: ` prefix git emits in `%D` decoration output. */
+/** Keep the HEAD arrow on the chip, but hide Git's namespace and tag marker. */
 export function refLabel(ref: string): string {
-  return ref.replace(/^tag: /, '');
+  return ref.replace(/^tag: /, '').replace(/^(HEAD -> )?refs\/(?:heads|remotes|tags)\//, '$1');
 }
