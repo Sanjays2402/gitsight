@@ -9,6 +9,7 @@
 - **Web companion**: refuse requests from other origins and non-loopback hosts. It previously sent `Access-Control-Allow-Origin: *`, so any website open in your browser could read the served repository, and could apply or drop stashes when `gitsight.web.allowMutations` was on.
 
 ### Fixed
+- Branch lines in the commit graph now meet at their shared parent and release the extra lanes in VS Code, the web app and exported graphs.
 - **Web companion**: the app opened to a blank page because the build only resolved its assets under `/gitsight/`. The packaged extension also left out files the companion needs, and could start VS Code instead of Node.
 - **Commit graph**: rows no longer drift away from their graph nodes further down the history (web app and VS Code).
 - **Web app**: palette and repo menus now close; `j` / `k` keep the selection in view in short histories.
