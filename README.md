@@ -1,5 +1,7 @@
 # GitSight
 
+[![CI](https://github.com/Sanjays2402/gitsight/actions/workflows/ci.yml/badge.svg)](https://github.com/Sanjays2402/gitsight/actions/workflows/ci.yml)
+
 **Git visualization for VS Code, supercharged.** A free, open-source alternative to GitLens — with the headline Pro features built in.
 
 > Commit Graph. Inline Blame. File & Line History. Worktrees. Branch & Tag Explorer. Compare. AI Commit Messages. All free.
